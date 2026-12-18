@@ -27,9 +27,10 @@ jobs:
       # -am 会把它们拉进 reactor 触发 C++ 原生编译，runner 上会失败。
       - name: Build modules (api, unicorn2, android)
         run: |
+          set -o pipefail
           ./mvnw -B -ntp -pl unidbg-api,backend/unicorn2,unidbg-android install \
             -DskipTests -Dmaven.test.skip=true \
-            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true
+            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true 2>&1 | tee build.log
 
       - name: Collect runtime jars
         run: |
@@ -70,3 +71,13 @@ jobs:
             --target "${{ github.sha }}" \
             --title "unidbg dist 0.9.10-SNAPSHOT (${{ github.sha }})" \
             --notes "CI build of unidbg-api + unidbg-android + unidbg-unicorn2 and runtime dependencies. Commit: ${{ github.sha }}"
+
+      - name: Publish failure log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f build.log ] || echo 'no build.log' > build.log
+          gh release delete ci-log --yes --cleanup-tag || true
+          gh release create ci-log build.log --target "${{ github.sha }}" \
+            --title "ci-log" --notes "failure log for run ${{ github.run_id }}"
