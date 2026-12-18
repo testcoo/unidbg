@@ -1,0 +1,72 @@
+name: build-unidbg-dist
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-dist.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+
+      # 只构建 unidbg-api / backend/unicorn2 / unidbg-android。
+      # 不要加 -am：unidbg-android 的 test 依赖里有 dynarmic/hypervisor/kvm，
+      # -am 会把它们拉进 reactor 触发 C++ 原生编译，runner 上会失败。
+      - name: Build modules (api, unicorn2, android)
+        run: |
+          ./mvnw -B -ntp -pl unidbg-api,backend/unicorn2,unidbg-android install \
+            -DskipTests -Dmaven.test.skip=true \
+            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true
+
+      - name: Collect runtime jars
+        run: |
+          set -euo pipefail
+          mkdir -p dist/lib
+          ./mvnw -B -ntp -pl unidbg-android,backend/unicorn2 dependency:copy-dependencies \
+            -DoutputDirectory="$PWD/dist/lib" -DincludeScope=runtime
+          for m in unidbg-api/target unidbg-android/target backend/unicorn2/target; do
+            find "$m" -maxdepth 1 -name '*.jar' \
+              ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' \
+              -exec cp -v {} dist/lib/ \;
+          done
+          ls -la dist/lib
+          du -sh dist
+
+      - name: Package zip
+        run: |
+          set -euo pipefail
+          (cd dist && zip -qr ../unidbg-dist.zip .)
+          ls -la unidbg-dist.zip
+          sha256sum unidbg-dist.zip | tee unidbg-dist.zip.sha256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unidbg-dist
+          path: |
+            unidbg-dist.zip
+            unidbg-dist.zip.sha256
+          retention-days: 30
+
+      - name: Publish release (dist-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete dist-latest --yes --cleanup-tag || true
+          gh release create dist-latest unidbg-dist.zip unidbg-dist.zip.sha256 \
+            --target "${{ github.sha }}" \
+            --title "unidbg dist 0.9.10-SNAPSHOT (${{ github.sha }})" \
+            --notes "CI build of unidbg-api + unidbg-android + unidbg-unicorn2 and runtime dependencies. Commit: ${{ github.sha }}"
