@@ -40,6 +40,14 @@ jobs:
               -Dpackaging=jar -DgeneratePom=true
           done
 
+      # 根 pom（unidbg）不在 -pl 列表里，单独安装到本地仓库；
+      # 否则后续 copy-dependencies 解析 unidbg-api 的父 pom 会报找不到。
+      - name: Install parent pom
+        run: |
+          set -o pipefail
+          ./mvnw -B -N install -DskipTests \
+            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true 2>&1 | tee build.log
+
       # 只构建 unidbg-api / backend/unicorn2 / unidbg-android。
       # 不要加 -am：那会把 dynarmic 等原生模块拉进 reactor 触发 C++ 编译。
       - name: Build modules (api, unicorn2, android)
@@ -47,7 +55,7 @@ jobs:
           set -o pipefail
           ./mvnw -B -pl unidbg-api,backend/unicorn2,unidbg-android install \
             -DskipTests -Dmaven.test.skip=true \
-            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true 2>&1 | tee build.log
+            -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true 2>&1 | tee -a build.log
 
       - name: Collect runtime jars
         run: |
