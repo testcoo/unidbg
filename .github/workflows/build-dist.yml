@@ -22,9 +22,26 @@ jobs:
           java-version: '8'
           cache: maven
 
+      # unidbg-android 的 pom 里有三个 test 作用域的 SNAPSHOT 依赖：
+      # unidbg-dynarmic / unidbg-hypervisor / unidbg-kvm。
+      # Maven 解析依赖图时会校验它们是否存在（即使 maven.test.skip=true）。
+      # 这三个是原生后端，CI 不编译，装空 jar 占位即可（运行时用不到）。
+      - name: Stub test-scope backend artifacts
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 -oP '(?<=<version>)[^<]+' pom.xml | head -1)
+          echo "project version: $VER"
+          mkdir -p /tmp/stub/empty
+          (cd /tmp/stub && jar cf stub.jar -C empty .)
+          for a in unidbg-dynarmic unidbg-hypervisor unidbg-kvm; do
+            ./mvnw -B -q install:install-file \
+              -Dfile=/tmp/stub/stub.jar \
+              -DgroupId=com.github.zhkl0228 -DartifactId=$a -Dversion=$VER \
+              -Dpackaging=jar -DgeneratePom=true
+          done
+
       # 只构建 unidbg-api / backend/unicorn2 / unidbg-android。
-      # 不要加 -am：unidbg-android 的 test 依赖里有 dynarmic/hypervisor/kvm，
-      # -am 会把它们拉进 reactor 触发 C++ 原生编译，runner 上会失败。
+      # 不要加 -am：那会把 dynarmic 等原生模块拉进 reactor 触发 C++ 编译。
       - name: Build modules (api, unicorn2, android)
         run: |
           set -o pipefail
