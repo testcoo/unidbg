@@ -28,7 +28,7 @@ jobs:
       - name: Build modules (api, unicorn2, android)
         run: |
           set -o pipefail
-          ./mvnw -B -ntp -pl unidbg-api,backend/unicorn2,unidbg-android install \
+          ./mvnw -B -pl unidbg-api,backend/unicorn2,unidbg-android install \
             -DskipTests -Dmaven.test.skip=true \
             -Dgpg.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true 2>&1 | tee build.log
 
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/lib
-          ./mvnw -B -ntp -pl unidbg-android,backend/unicorn2 dependency:copy-dependencies \
-            -DoutputDirectory="$PWD/dist/lib" -DincludeScope=runtime
+          ./mvnw -B -pl unidbg-android,backend/unicorn2 dependency:copy-dependencies \
+            -DoutputDirectory="$PWD/dist/lib" -DincludeScope=runtime 2>&1 | tee -a build.log
           for m in unidbg-api/target unidbg-android/target backend/unicorn2/target; do
             find "$m" -maxdepth 1 -name '*.jar' \
               ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-tests.jar' \
